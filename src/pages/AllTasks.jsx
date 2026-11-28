@@ -92,7 +92,7 @@ function AllTasks() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {sorted.map(task => (
                         <div key={task.id}>
-                            <div style={{ color: 'white', fontSize: '13px', marginBottom: '4px', opacity: 0.85 }}>
+                            <div className="task-project-label">
                                 📁 {getProjectTitle(task.projectId)}
                             </div>
                             <TaskItem

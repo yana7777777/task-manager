@@ -100,7 +100,7 @@ function ProjectDetail() {
             </div>
 
             {project.description && (
-                <p style={{ color: 'white', marginBottom: '20px', opacity: 0.9 }}>
+                <p className="project-description">
                     {project.description}
                 </p>
             )}

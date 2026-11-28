@@ -35,6 +35,7 @@ function TaskItem({ task, onToggleStatus, onEdit, onDelete }) {
                 type="checkbox"
                 className="task-checkbox"
                 checked={task.status === 'done'}
+                aria-label={`Отметить задачу «${task.title}» выполненной`}
                 onChange={handleCheckbox}
             />
 

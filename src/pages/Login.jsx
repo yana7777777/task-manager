@@ -9,7 +9,9 @@ function Login() {
     const { login } = useAuth();
     const navigate = useNavigate();
 
-    const handleSubmit = (e) => {
+    const [pending, setPending] = useState(false);
+
+    const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
 
@@ -18,7 +20,9 @@ function Login() {
             return;
         }
 
-        const result = login(email.trim(), password);
+        setPending(true);
+        const result = await login(email.trim(), password);
+        setPending(false);
         if (result.error) {
             setError(result.error);
         } else {
@@ -57,8 +61,8 @@ function Login() {
 
                     {error && <div className="form-error">{error}</div>}
 
-                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                        Войти
+                    <button type="submit" disabled={pending} className="btn btn-primary" style={{ width: '100%' }}>
+                        {pending ? 'Входим…' : 'Войти'}
                     </button>
                 </form>
 

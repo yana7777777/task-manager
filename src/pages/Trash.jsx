@@ -1,7 +1,7 @@
 import { useData } from '../context/DataContext';
 
 function Trash() {
-    const { trash, restoreFromTrash, clearTrash } = useData();
+    const { projects, trash, restoreFromTrash, clearTrash } = useData();
 
     const formatDate = (iso) => {
         return new Date(iso).toLocaleString('ru-RU');
@@ -32,8 +32,10 @@ function Trash() {
                 </div>
             ) : (
                 <div style={{ marginTop: '24px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {trash.map((item, index) => (
-                        <div key={index} className="trash-item">
+                    {trash.map((item) => {
+                        const blocked = item.type === 'task' && !projects.some(project => project.id === item.data.projectId);
+                        return (
+                        <div key={`${item.type}-${item.data.id}-${item.deletedAt}`} className="trash-item">
                             <div className="trash-info">
                 <span className="trash-title">
                   {item.type === 'project' ? '📁' : '📝'} {item.data?.title}
@@ -41,15 +43,18 @@ function Trash() {
                                 <span className="trash-date">
                   Удалено: {formatDate(item.deletedAt)}
                 </span>
+                                {blocked && <span className="trash-date">Сначала восстановите проект задачи.</span>}
                             </div>
                             <button
                                 className="btn btn-success btn-sm"
-                                onClick={() => restoreFromTrash(index)}
+                                disabled={blocked}
+                                onClick={() => restoreFromTrash(item)}
                             >
                                 ♻️ Восстановить
                             </button>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </div>

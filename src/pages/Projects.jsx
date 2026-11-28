@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import Modal from '../components/Modal';
 import ProjectCard from '../components/ProjectCard';
@@ -8,7 +8,9 @@ function Projects() {
     const { projects, tasks, addProject } = useData();
     const navigate = useNavigate();
 
-    const [showModal, setShowModal] = useState(false);
+    const [params, setParams] = useSearchParams();
+    const showModal = params.get('new') === '1';
+    const openModal = () => setParams({ new: '1' }, { replace: true });
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [error, setError] = useState('');
@@ -23,21 +25,21 @@ function Projects() {
         setTitle('');
         setDescription('');
         setError('');
-        setShowModal(false);
+        setParams({}, { replace: true });
     };
 
     const closeModal = () => {
         setTitle('');
         setDescription('');
         setError('');
-        setShowModal(false);
+        setParams({}, { replace: true });
     };
 
     return (
         <div>
             <div className="section-header">
                 <h1 className="page-title" style={{ marginBottom: 0 }}>Мои проекты</h1>
-                <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+                <button className="btn btn-primary" onClick={openModal}>
                     + Новый проект
                 </button>
             </div>
@@ -46,7 +48,7 @@ function Projects() {
                 <div className="empty-state" style={{ marginTop: '24px' }}>
                     <div className="empty-state-icon">📁</div>
                     <p>У вас пока нет проектов</p>
-                    <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+                    <button className="btn btn-primary" onClick={openModal}>
                         Создать первый проект
                     </button>
                 </div>

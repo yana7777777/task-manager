@@ -11,7 +11,9 @@ function Register() {
     const { register } = useAuth();
     const navigate = useNavigate();
 
-    const handleSubmit = (e) => {
+    const [pending, setPending] = useState(false);
+
+    const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
 
@@ -30,7 +32,9 @@ function Register() {
             return;
         }
 
-        const result = register(name.trim(), email.trim(), password);
+        setPending(true);
+        const result = await register(name.trim(), email.trim(), password);
+        setPending(false);
         if (result.error) {
             setError(result.error);
         } else {
@@ -91,8 +95,8 @@ function Register() {
 
                     {error && <div className="form-error">{error}</div>}
 
-                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                        Зарегистрироваться
+                    <button type="submit" disabled={pending} className="btn btn-primary" style={{ width: '100%' }}>
+                        {pending ? 'Создаём аккаунт…' : 'Зарегистрироваться'}
                     </button>
                 </form>
 

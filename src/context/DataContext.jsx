@@ -1,103 +1,110 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 import { useAuth } from './AuthContext';
 
 const DataContext = createContext();
+const EMPTY = '{"projects":[],"tasks":[],"trash":[]}';
+const changed = new EventTarget();
+
+function subscribe(listener) {
+    window.addEventListener('storage', listener);
+    changed.addEventListener('change', listener);
+    return () => {
+        window.removeEventListener('storage', listener);
+        changed.removeEventListener('change', listener);
+    };
+}
+
+function readData(id) {
+    if (id == null) return EMPTY;
+    return localStorage.getItem(`data_${id}`) ?? JSON.stringify({
+        projects: JSON.parse(localStorage.getItem(`projects_${id}`) ?? '[]'),
+        tasks: JSON.parse(localStorage.getItem(`tasks_${id}`) ?? '[]'),
+        trash: JSON.parse(localStorage.getItem(`trash_${id}`) ?? '[]'),
+    });
+}
+
+const makeId = () => Date.now() * 1024 + Math.floor(Math.random() * 1024);
+const nextId = (items) => Math.max(makeId(), ...items.map(item => item.id + 1));
+const matches = (entry, item) =>
+    entry.type === item.type && entry.data.id === item.data.id && entry.deletedAt === item.deletedAt;
 
 export function DataProvider({ children }) {
     const { user } = useAuth();
-    const [projects, setProjects] = useState([]);
-    const [tasks, setTasks] = useState([]);
-    const [trash, setTrash] = useState([]);
+    const id = user?.id;
+    const snapshot = useSyncExternalStore(subscribe, () => readData(id));
+    const { projects, tasks, trash } = JSON.parse(snapshot);
 
-    useEffect(() => {
-        if (!user) {
-            setProjects([]);
-            setTasks([]);
-            setTrash([]);
-            return;
+    function change(update) {
+        if (id == null) return;
+        const key = `data_${id}`;
+        const commit = () => {
+            const data = JSON.parse(readData(id));
+            update(data);
+            localStorage.setItem(key, JSON.stringify(data));
+            changed.dispatchEvent(new Event('change'));
+        };
+        const operation = navigator.locks
+            ? navigator.locks.request(key, commit)
+            : Promise.resolve().then(commit);
+        return operation.catch(() => window.alert('Не удалось сохранить изменения. Повторите действие.'));
+    }
+
+    const addProject = (title, description) => change(data => {
+        const known = [...data.projects, ...data.trash.filter(item => item.type === 'project').map(item => item.data)];
+        data.projects.push({ id: nextId(known), title, description, createdAt: new Date().toISOString() });
+    });
+
+    const updateProject = (id, title, description) => change(data => {
+        data.projects = data.projects.map(project => project.id === id ? { ...project, title, description } : project);
+    });
+
+    const deleteProject = (id) => change(data => {
+        const project = data.projects.find(item => item.id === id);
+        if (!project) return;
+        const tasks = data.tasks.filter(task => task.projectId === id);
+        data.trash.push({ type: 'project', data: project, tasks, deletedAt: new Date().toISOString() });
+        data.projects = data.projects.filter(item => item.id !== id);
+        data.tasks = data.tasks.filter(task => task.projectId !== id);
+    });
+
+    const addTask = (projectId, title, description, priority, status = 'todo') => change(data => {
+        if (!data.projects.some(project => project.id === projectId)) {
+            throw new Error('Project was removed');
         }
-        const savedProjects = JSON.parse(localStorage.getItem(`projects_${user.id}`) || '[]');
-        const savedTasks = JSON.parse(localStorage.getItem(`tasks_${user.id}`) || '[]');
-        const savedTrash = JSON.parse(localStorage.getItem(`trash_${user.id}`) || '[]');
-        setProjects(savedProjects);
-        setTasks(savedTasks);
-        setTrash(savedTrash);
-    }, [user]);
+        const known = [...data.tasks, ...data.trash.flatMap(item => item.type === 'task' ? [item.data] : item.tasks ?? [])];
+        data.tasks.push({ id: nextId(known), projectId, title, description, priority, status, createdAt: new Date().toISOString() });
+    });
 
-    useEffect(() => {
-        if (!user) return;
-        localStorage.setItem(`projects_${user.id}`, JSON.stringify(projects));
-        localStorage.setItem(`tasks_${user.id}`, JSON.stringify(tasks));
-        localStorage.setItem(`trash_${user.id}`, JSON.stringify(trash));
-    }, [projects, tasks, trash, user]);
+    const updateTask = (id, updates) => change(data => {
+        data.tasks = data.tasks.map(task => task.id === id ? { ...task, ...updates } : task);
+    });
 
-    // Projects
-    const addProject = (title, description) => {
-        const newProject = {
-            id: Date.now(),
-            title,
-            description,
-            createdAt: new Date().toISOString(),
-        };
-        setProjects([...projects, newProject]);
-    };
+    const deleteTask = (id) => change(data => {
+        const task = data.tasks.find(item => item.id === id);
+        if (!task) return;
+        data.trash.push({ type: 'task', data: task, deletedAt: new Date().toISOString() });
+        data.tasks = data.tasks.filter(item => item.id !== id);
+    });
 
-    const updateProject = (id, title, description) => {
-        setProjects(projects.map(p => p.id === id ? { ...p, title, description } : p));
-    };
-
-    const deleteProject = (id) => {
-        const project = projects.find(p => p.id === id);
-        const projectTasks = tasks.filter(t => t.projectId === id);
-        setTrash([...trash, { type: 'project', data: project, tasks: projectTasks, deletedAt: new Date().toISOString() }]);
-        setProjects(projects.filter(p => p.id !== id));
-        setTasks(tasks.filter(t => t.projectId !== id));
-    };
-
-    // Tasks
-    const addTask = (projectId, title, description, priority, status = 'todo') => {
-        const newTask = {
-            id: Date.now(),
-            projectId,
-            title,
-            description,
-            priority,
-            status,
-            createdAt: new Date().toISOString(),
-        };
-        setTasks([...tasks, newTask]);
-    };
-
-    const updateTask = (id, updates) => {
-        setTasks(tasks.map(t => t.id === id ? { ...t, ...updates } : t));
-    };
-
-    const deleteTask = (id) => {
-        const task = tasks.find(t => t.id === id);
-        setTrash([...trash, { type: 'task', data: task, deletedAt: new Date().toISOString() }]);
-        setTasks(tasks.filter(t => t.id !== id));
-    };
-
-    const restoreFromTrash = (trashId) => {
-        const item = trash.find((_, i) => i === trashId);
-        if (!item) return;
+    const restoreFromTrash = (item) => change(data => {
+        const index = data.trash.findIndex(entry => matches(entry, item));
+        if (index === -1) return;
         if (item.type === 'task') {
-            setTasks([...tasks, item.data]);
-        } else if (item.type === 'project') {
-            setProjects([...projects, item.data]);
-            if (item.tasks) setTasks([...tasks, ...item.tasks]);
+            if (!data.projects.some(project => project.id === item.data.projectId)) return;
+            data.tasks.push(item.data);
+        } else {
+            data.projects.push(item.data);
+            data.tasks.push(...(item.tasks ?? []));
         }
-        setTrash(trash.filter((_, i) => i !== trashId));
-    };
+        data.trash.splice(index, 1);
+    });
 
-    const clearTrash = () => setTrash([]);
+    const clearTrash = () => change(data => { data.trash = []; });
 
     return (
         <DataContext.Provider value={{
-            projects, tasks, trash,
-            addProject, updateProject, deleteProject,
-            addTask, updateTask, deleteTask,
-            restoreFromTrash, clearTrash
+            projects, tasks, trash, addProject, updateProject, deleteProject,
+            addTask, updateTask, deleteTask, restoreFromTrash, clearTrash,
         }}>
             {children}
         </DataContext.Provider>
